@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CraftRuv Studio — параметрический конфигуратор мебели (демо)</title>
+<style>
+  :root { --bg:#f6f4ef; --card:#fff; --ink:#1f2937; --accent:#8b5e34; --line:#e5e0d6; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: "DejaVu Sans", system-ui, sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:#2f2418; color:#f5efe6; padding:16px 24px; display:flex; align-items:baseline; gap:14px; flex-wrap:wrap; }
+  header h1 { margin:0; font-size:20px; } header .tag { font-size:13px; opacity:.8; }
+  main { display:grid; grid-template-columns: 340px 1fr; gap:16px; padding:16px 24px 40px; align-items:start; }
+  @media (max-width: 950px) { main { grid-template-columns: 1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; }
+  h2 { font-size:16px; margin:0 0 12px; }
+  label { display:block; font-size:13px; margin:10px 0 4px; color:#4b5563; }
+  input, select { width:100%; padding:8px; border:1px solid var(--line); border-radius:8px; font-size:14px; background:#fff; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .row { display:flex; justify-content:space-between; gap:10px; padding:6px 0; border-bottom:1px dashed var(--line); font-size:14px; }
+  .total { font-size:22px; font-weight:700; color:var(--accent); }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { border-bottom:1px solid var(--line); padding:6px 4px; text-align:left; }
+  th { color:#6b7280; font-weight:600; }
+  td.num, th.num { text-align:right; }
+  button { background:var(--accent); color:#fff; border:0; border-radius:8px; padding:9px 14px; cursor:pointer; font-size:14px; margin:8px 8px 0 0; }
+  button.ghost { background:#fff; color:var(--accent); border:1px solid var(--accent); }
+  #svgWrap { display:flex; justify-content:center; align-items:center; min-height:420px; background:#faf8f3; border-radius:10px; }
+  pre { white-space:pre-wrap; font-size:12px; background:#faf8f3; border:1px solid var(--line); border-radius:8px; padding:10px; max-height:260px; overflow:auto; }
+  .note { font-size:12px; color:#6b7280; margin-top:8px; }
+  @media print {
+    body { background:#fff; }
+    header, .no-print { display:none !important; }
+    main { display:block; padding:0; }
+    .card { border:0; padding:0; margin-bottom:16px; page-break-inside:avoid; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>CraftRuv Studio — конфигуратор корпусной мебели</h1>
+  <span class="tag">CONVERGENTA · демонстратор: модель, спецификация, раскрой, стоимость, КП</span>
+</header>
+<main>
+  <section class="card no-print">
+    <h2>Параметры изделия</h2>
+    <label>Тип</label>
+    <select id="type">
+      <option value="wardrobe">Шкаф</option>
+      <option value="shelving">Стеллаж</option>
+      <option value="nightstand">Тумба</option>
+    </select>
+    <div class="grid2">
+      <div><label>Ширина, мм</label><input id="width" type="number" value="800" min="300" max="2400"></div>
+      <div><label>Высота, мм</label><input id="height" type="number" value="2100" min="300" max="2600"></div>
+      <div><label>Глубина, мм</label><input id="depth" type="number" value="550" min="250" max="800"></div>
+      <div><label>Полок</label><input id="shelves" type="number" value="4" min="0" max="12"></div>
+      <div><label>Дверей</label><input id="doors" type="number" value="2" min="0" max="4"></div>
+      <div><label>Материал</label><select id="materialId"></select></div>
+    </div>
+    <label><input id="backPanel" type="checkbox" checked style="width:auto;margin-right:6px">Задняя стенка ХДФ</label>
+    <label>Клиент (для КП)</label><input id="clientName" type="text" placeholder="ООО «Ромашка»">
+    <div class="grid2">
+      <div><label>Номер КП</label><input id="offerNumber" type="text" value="CR-2026-001"></div>
+      <div><label>Дата</label><input id="date" type="date"></div>
+    </div>
+    <div class="no-print">
+      <button id="btnOffer">Показать КП</button>
+      <button id="btnCSV" class="ghost">Скачать спецификацию CSV</button>
+      <button id="btnJSON" class="ghost">Скачать JSON</button>
+      <button id="btnPrint" class="ghost">Печать</button>
+    </div>
+    <p class="note">Демонстратор. Цены и нормы — плановые допущения, не оферта. Для реального заказа требуется замер и подтверждение цен.</p>
+  </section>
+
+  <div>
+    <section class="card">
+      <h2>3D-превью (изометрия)</h2>
+      <div id="svgWrap"></div>
+    </section>
+    <section class="card" style="margin-top:16px">
+      <h2>Спецификация и смета</h2>
+      <div id="summary"></div>
+      <table id="partsTable" style="margin-top:10px"></table>
+    </section>
+    <section class="card" style="margin-top:16px">
+      <h2>Коммерческое предложение</h2>
+      <pre id="offer"></pre>
+    </section>
+  </div>
+</main>
+<script src="engine.js"></script>
+<script>
+const E = window.CraftRuvEngine;
+const $ = id => document.getElementById(id);
+
+// заполнить материалы
+Object.values(E.MATERIALS).forEach(m => {
+  const o = document.createElement('option'); o.value = m.id; o.textContent = m.name + ' — ' + m.price_per_m2 + ' ₽/м²';
+  $('materialId').appendChild(o);
+});
+$('date').value = new Date().toISOString().slice(0,10);
+
+const typeDefaults = E.TYPES;
+$('type').addEventListener('change', () => {
+  const t = typeDefaults[$('type').value];
+  $('width').value = t.default_w; $('height').value = t.default_h; $('depth').value = t.default_d;
+  $('shelves').value = t.default_shelves; $('doors').value = t.default_doors;
+  render();
+});
+
+function readInput() {
+  return {
+    type: $('type').value,
+    width: $('width').value, height: $('height').value, depth: $('depth').value,
+    shelves: $('shelves').value, doors: $('doors').value,
+    materialId: $('materialId').value, backPanel: $('backPanel').checked,
+    clientName: $('clientName').value, offerNumber: $('offerNumber').value, date: $('date').value
+  };
+}
+
+// --- изометрическая отрисовка корпуса ---
+function iso(x, y, z, ox, oy, s) {
+  // x — ширина, y — глубина, z — высота; камера: смотрим на перед-слева
+  const cosA = 0.866, sinA = 0.5;
+  const px = (x - y) * cosA;
+  const py = (x + y) * sinA - z;
+  return [ox + px * s, oy + py * s];
+}
+function poly(pts, fill, stroke) {
+  return '<polygon points="' + pts.map(p => p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ') +
+    '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="1"/>';
+}
+function renderSvg(input) {
+  const w = input.width, h = input.height, d = input.depth;
+  const W = 620, H = 420;
+  const s = Math.min((W - 120) / (w + d), (H - 90) / (h + (w + d) * 0.5));
+  const ox = 80 + d * s * 0.5, oy = 60 + h * s + 30;
+  const base = E.MATERIALS[input.materialId];
+  const body = base.id === 'ldsp_oak' ? '#c89b6a' : base.id === 'mdf_18' ? '#e8e2d6' : base.id === 'plywood_18' ? '#d9b785' : '#f1eee7';
+  const dark = '#b9a37f';
+  const line = '#7a6a55';
+  let svg = '<svg id="cabinet" xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">';
+  svg += '<rect width="100%" height="100%" fill="#faf8f3"/>';
+  // задняя стенка (плоскость y=d)
+  function boxPts(x1,x2,y1,y2,z1,z2){return [iso(x1,y1,z1,ox,oy,s),iso(x2,y1,z1,ox,oy,s),iso(x2,y2,z1,ox,oy,s),iso(x1,y2,z1,ox,oy,s),iso(x1,y1,z2,ox,oy,s),iso(x2,y1,z2,ox,oy,s),iso(x2,y2,z2,ox,oy,s),iso(x1,y2,z2,ox,oy,s)];}
+  // внутренность (задняя стенка)
+  const p = boxPts(0,w,d-5,d,0,h);
+  svg += poly([p[4],p[5],p[6],p[7]], input.backPanel ? '#e7dfd0' : '#f0ece4', line);
+  // дно
+  svg += poly([p[0],p[1],p[5],p[4]], dark, line);
+  // полки
+  const shelves = E.computeParts(input).filter(x => x.name === 'Полка');
+  const count = shelves.length ? shelves[0].qty : 0;
+  for (let i=1;i<=count;i++){
+    const z = Math.round(h * i / (count + 1));
+    const q1 = iso(0, d-20, z, ox, oy, s), q2 = iso(w, d-20, z, ox, oy, s), q3 = iso(w, d, z, ox, oy, s), q4 = iso(0, d, z, ox, oy, s);
+    svg += poly([q1,q2,q3,q4], dark, line);
+  }
+  // боковая левая стенка (x=0)
+  svg += poly([iso(0,0,0,ox,oy,s), iso(0,d,0,ox,oy,s), iso(0,d,h,ox,oy,s), iso(0,0,h,ox,oy,s)], body, line);
+  // верх (крыша)
+  svg += poly([iso(0,0,h,ox,oy,s), iso(0,d,h,ox,oy,s), iso(w,d,h,ox,oy,s), iso(w,0,h,ox,oy,s)], dark, line);
+  // фасады или открытый проём
+  if (input.doors > 0 && input.doors <= 4) {
+    const gap = 6, dw = (w - gap * (input.doors + 1)) / input.doors;
+    for (let i=0;i<input.doors;i++){
+      const x1 = gap + i * (dw + gap), x2 = x1 + dw;
+      const pts = [iso(x1,0,4,ox,oy,s), iso(x2,0,4,ox,oy,s), iso(x2,0,h-4,ox,oy,s), iso(x1,0,h-4,ox,oy,s)];
+      svg += poly(pts, body, line);
+      // ручка
+      const hp = iso(i % 2 === 0 ? x2 - 30 : x1 + 30, 0, h * 0.5, ox, oy, s);
+      svg += '<circle cx="'+hp[0].toFixed(1)+'" cy="'+hp[1].toFixed(1)+'" r="4" fill="#3f3f46"/>';
+    }
+  } else {
+    // открытый стеллаж: передний план рамы (правый бок и полки видны) — правая боковина
+    svg += poly([iso(w,0,0,ox,oy,s), iso(w+20,0,0,ox,oy,s), iso(w+20,0,h,ox,oy,s), iso(w,0,h,ox,oy,s)], dark, line);
+  }
+  svg += '<text x="20" y="24" font-family="DejaVu Sans" font-size="13" fill="#6b7280">' + E.TYPES[input.type].name + ' ' + w + '×' + h + '×' + d + ' мм · ' + base.name + '</text>';
+  svg += '</svg>';
+  $('svgWrap').innerHTML = svg;
+}
+
+let current = null;
+function render() {
+  const input = E.normalizeInput(readInput());
+  const calc = E.estimateCost(input);
+  current = { input, calc };
+  renderSvg(input);
+  const m = calc.materials;
+  $('summary').innerHTML =
+    '<div class="row"><span>Деталей (наименований / всего)</span><b>' + calc.parts.length + ' / ' + calc.parts.reduce((a,p)=>a+p.qty,0) + '</b></div>' +
+    '<div class="row"><span>Площадь плиты</span><b>' + m.panel_area_m2 + ' м²</b></div>' +
+    '<div class="row"><span>Листов 2800×2070 (утилизация ' + Math.round(E.PRICES.sheet_utilization*100) + '%)</span><b>' + m.sheets_needed + '</b></div>' +
+    '<div class="row"><span>Кромка</span><b>' + m.edge_band_m + ' м.п.</b></div>' +
+    calc.lines.map(l => '<div class="row"><span>' + l.name + ' <small style="color:#6b7280">(' + l.detail + ')</small></span><b>' + l.sum.toLocaleString('ru-RU') + ' ₽</b></div>').join('') +
+    '<div class="row"><span>Себестоимость/прямые расходы</span><b>' + calc.direct_cost.toLocaleString('ru-RU') + ' ₽</b></div>' +
+    '<div class="row"><span>Маржа ' + calc.margin_pct + '%</span><b>' + calc.margin_sum.toLocaleString('ru-RU') + ' ₽</b></div>' +
+    '<div class="row" style="border:0;padding-top:10px"><span class="total">Итого</span><span class="total">' + calc.total.toLocaleString('ru-RU') + ' ₽</span></div>' +
+    '<p class="note">' + calc.disclaimer + '</p>';
+
+  let tbl = '<tr><th>Деталь</th><th class="num">Ш×В, мм</th><th class="num">Толщ.</th><th class="num">Кол-во</th><th class="num">Кромка, м.п.</th><th class="num">Площадь, м²</th><th>Примечание</th></tr>';
+  calc.parts.forEach(p => {
+    tbl += '<tr><td>' + p.name + '</td><td class="num">' + p.width_mm + '×' + p.height_mm + '</td><td class="num">' + p.thickness_mm + '</td><td class="num">' + p.qty + '</td><td class="num">' + p.edge_band_m + '</td><td class="num">' + p.area_m2 + '</td><td>' + p.note + '</td></tr>';
+  });
+  $('partsTable').innerHTML = tbl;
+  $('offer').textContent = E.formatOffer(input, calc);
+}
+['type','width','height','depth','shelves','doors','materialId','backPanel','clientName','offerNumber','date'].forEach(id => {
+  $(id).addEventListener('input', render);
+  $(id).addEventListener('change', render);
+});
+function download(name, text, type) {
+  const blob = new Blob([text], { type: type || 'text/plain;charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+$('btnCSV').onclick = () => download('craftruv-spec.csv', '\ufeff' + E.partsToCSV(current.calc.parts), 'text/csv;charset=utf-8');
+$('btnJSON').onclick = () => download('craftruv-offer.json', JSON.stringify(current, null, 2), 'application/json');
+$('btnPrint').onclick = () => window.print();
+$('btnOffer').onclick = () => $('offer').scrollIntoView({behavior:'smooth'});
+render();
+</script>
+</body>
+</html>
